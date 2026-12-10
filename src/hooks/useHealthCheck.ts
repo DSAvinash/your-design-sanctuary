@@ -1,16 +1,19 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 
-export type SystemStatus = "healthy" | "degraded" | "down" | "checking";
+export type SystemStatus = "healthy" | "degraded" | "unhealthy" | "checking";
 
-export interface ServiceHealth {
+export interface HealthCheck {
   status: SystemStatus;
   latencyMs?: number;
   message?: string;
   lastChecked?: Date;
 }
 
+export type ServiceHealth = HealthCheck;
+
 export function useHealthCheck(intervalMs = 30000) {
+  const [loading, setLoading] = useState(true);
   const [health, setHealth] = useState<ServiceHealth>({
     status: "checking",
   });
@@ -44,6 +47,8 @@ export function useHealthCheck(intervalMs = 30000) {
         message: "Standalone mode active",
         lastChecked: new Date(),
       });
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -53,5 +58,5 @@ export function useHealthCheck(intervalMs = 30000) {
     return () => clearInterval(id);
   }, [intervalMs]);
 
-  return { health, refetch: fetchHealth };
+  return { health, loading, refetch: fetchHealth };
 }

@@ -18,11 +18,13 @@ const scan: ScanRecord = {
     disease: "Tomato Early Blight",
     confidence: 0.92,
     severity: "moderate",
+    causes: [],
     treatment: {
       chemical: ["Apply a labeled fungicide on affected rows."],
       organic: ["Use neem-based foliar spray as a supportive measure."],
       prevention: ["Remove lower infected leaves and improve airflow."],
     },
+    alternatives: [],
   },
 };
 
@@ -64,6 +66,7 @@ describe("agroAssist", () => {
   });
 
   it("stores and reads ai settings", () => {
+    getAiSettings();
     setAiSettings({
       provider: "ollama",
       baseUrl: "http://localhost:11434",
