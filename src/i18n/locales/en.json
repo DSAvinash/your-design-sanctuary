@@ -45,7 +45,7 @@
     "chatAssist": "Ask AgroAssist",
     "openAssistant": "Open AgroAssist AI",
     "errorTitle": "Diagnosis Failed",
-    "errorConfig": "Model API URL not configured. Set VITE_MODEL_API_URL.",
+    "errorConfig": "Gemini API key or model API URL not configured. Set VITE_GEMINI_API_KEY or VITE_MODEL_API_URL.",
     "errorNetwork": "Could not reach the model API. Check the URL and try again.",
     "sensorStatus": "Sensor Status",
     "ready": "Ready",

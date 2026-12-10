@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
+import { ImagePlus, Leaf, MessageCircle, Upload } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
 import LanguageSwitcher from "@/components/LanguageSwitcher";
 import {
@@ -8,14 +9,9 @@ import {
   ScanRecord,
   diagnoseLeaf,
   fileToDataUrl,
-  getModelApiUrl,
-  getGeminiApiKey,
-  setGeminiApiKey,
   loadScans,
   normalizeConfidence,
   saveScan,
-  setModelApiUrl,
-  severityColorClass,
 } from "@/lib/diagnosis";
 
 export default function LeafDiagnosis() {
@@ -23,16 +19,8 @@ export default function LeafDiagnosis() {
   const [imageDataUrl, setImageDataUrl] = useState<string | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [result, setResult] = useState<DiagnosisResult | null>(null);
-  const [scans, setScans] = useState<ScanRecord[]>([]);
-  const [showHistory, setShowHistory] = useState(false);
-  const [apiUrl, setApiUrl] = useState<string>("");
-  const [geminiKey, setGeminiKey] = useState<string>("");
-
-  useState(() => {
-    setScans(loadScans());
-    setApiUrl(getModelApiUrl() ?? "");
-    setGeminiKey(getGeminiApiKey() ?? "");
-  });
+  const [scans, setScans] = useState<ScanRecord[]>(() => loadScans());
+  const [isDragging, setIsDragging] = useState(false);
 
   const handleFile = async (file: File) => {
     try {
@@ -132,21 +120,70 @@ export default function LeafDiagnosis() {
 
               <div className="mt-6">
                 {!imageDataUrl ? (
-                  <label className="flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-outline-variant/60 bg-surface-container-low/40 p-10 text-center cursor-pointer transition hover:border-primary/50 hover:bg-primary/5">
+                  <label
+                    onDragOver={(event) => {
+                      event.preventDefault();
+                      setIsDragging(true);
+                    }}
+                    onDragLeave={() => setIsDragging(false)}
+                    onDrop={(event) => {
+                      event.preventDefault();
+                      setIsDragging(false);
+                      const file = event.dataTransfer.files[0];
+                      if (file) void handleFile(file);
+                    }}
+                    className={`group grid cursor-pointer overflow-hidden rounded-3xl border transition-all duration-300 focus-within:ring-4 focus-within:ring-secondary/15 md:grid-cols-[0.9fr_1.1fr] ${
+                      isDragging
+                        ? "border-secondary bg-secondary/10 ring-4 ring-secondary/10"
+                        : "border-outline-variant/50 bg-surface-container-low/50 hover:border-primary/40 hover:shadow-lg"
+                    }`}
+                  >
                     <input
                       type="file"
                       accept="image/jpeg,image/png,image/webp"
-                      className="hidden"
+                      className="sr-only"
                       onChange={(e) => {
                         const file = e.target.files?.[0];
                         if (file) void handleFile(file);
+                        e.currentTarget.value = "";
                       }}
                     />
-                    <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-primary/10 text-primary">
-                      📸
+                    <div className="relative min-h-48 overflow-hidden bg-primary md:min-h-[320px]">
+                      <img
+                        src="https://lh3.googleusercontent.com/aida-public/AB6AXuBeAkre_euHwX7TzsCNf-eqR0NrHSwtAOeTZxo69vRh8dtfAp7rCDrvCJVKApj3oEhU_LuvUHAkgWkQSzfFfh_EMu9B9Kampm5dkjxWAMYu68EvMQxODAbQpDxyNfqkvHfqXuyb98VNNrpigX2sxANgeGaw1MDrYey6YfEoEF6023gAOp8_xTObzjrMQUhk-rWdwVrXYqb_7rjM19emD-ixZvVtp81CAw2zAhsN2yzx7WruRRoevkWSv3XA43XefWfgGA3MhmaHi0Y0"
+                        alt="Close-up of a leaf ready for crop health analysis"
+                        className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
+                      />
+                      <div className="absolute inset-0 bg-gradient-to-t from-primary/90 via-primary/15 to-primary/10" />
+                      <div className="absolute left-5 top-5 inline-flex items-center gap-2 rounded-full border border-white/25 bg-black/20 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-white backdrop-blur-md">
+                        <Leaf className="h-3.5 w-3.5" />
+                        Crop health scan
+                      </div>
+                      <div className="absolute bottom-5 left-5 right-5 text-left text-white">
+                        <p className="font-headline text-xl font-semibold tracking-tight">A closer look starts here.</p>
+                        <p className="mt-1 text-xs text-white/75">Clear, well-lit leaf photos give the best results.</p>
+                      </div>
                     </div>
-                    <p className="mt-3 font-medium text-sm">Click to upload or drag & drop leaf photo</p>
-                    <p className="mt-1 text-xs text-on-surface-variant">JPEG, PNG or WebP up to 15MB</p>
+                    <div className="flex min-h-64 flex-col items-center justify-center px-6 py-9 text-center md:min-h-[320px] md:px-8">
+                      <div className={`flex h-14 w-14 items-center justify-center rounded-2xl transition-colors ${
+                        isDragging ? "bg-secondary text-on-secondary" : "bg-primary/8 text-primary group-hover:bg-primary/12"
+                      }`}>
+                        <ImagePlus className="h-6 w-6" />
+                      </div>
+                      <h2 className="mt-5 font-headline text-lg font-semibold tracking-tight text-on-surface">
+                        {isDragging ? "Drop your photo to begin" : "Add a leaf photo"}
+                      </h2>
+                      <p className="mt-2 max-w-xs text-sm leading-relaxed text-on-surface-variant">
+                        Drag and drop an image here, or browse your device.
+                      </p>
+                      <span className="mt-5 inline-flex items-center gap-2 rounded-full bg-primary px-5 py-3 text-xs font-semibold tracking-wide text-on-primary shadow-sm transition group-hover:-translate-y-0.5 group-hover:shadow-md">
+                        <Upload className="h-4 w-4" />
+                        Choose a photo
+                      </span>
+                      <p className="mt-4 text-[11px] font-medium tracking-wide text-on-surface-variant/80">
+                        JPG, PNG or WebP <span className="mx-1.5">·</span> Up to 15 MB
+                      </p>
+                    </div>
                   </label>
                 ) : (
                   <div className="space-y-4">
@@ -226,22 +263,21 @@ export default function LeafDiagnosis() {
               ) : (
                 <div className="mt-4 space-y-3 max-h-[500px] overflow-y-auto pr-1">
                   {scans.map((s) => (
-                    <div
+                    <Link
                       key={s.id}
-                      onClick={() => {
-                        setImageDataUrl(s.imageDataUrl);
-                        setResult(s.result);
-                      }}
-                      className="flex items-center gap-3 rounded-2xl border border-outline-variant/30 p-3 hover:bg-surface-container cursor-pointer transition"
+                      to={`/agro-assist?scan=${encodeURIComponent(s.id)}`}
+                      aria-label={`Ask AgroAssist about ${s.result.disease}`}
+                      className="flex items-center gap-3 rounded-2xl border border-outline-variant/30 p-3 transition hover:bg-surface-container"
                     >
-                      <img src={s.imageDataUrl} alt="scan" className="h-12 w-12 rounded-xl object-cover" />
+                      <img src={s.imageDataUrl} alt="" className="h-12 w-12 rounded-xl object-cover" />
                       <div className="flex-1 min-w-0">
                         <p className="text-xs font-semibold truncate">{s.result.disease}</p>
                         <p className="text-[10px] text-on-surface-variant">
                           {new Date(s.timestamp).toLocaleDateString()} · {normalizeConfidence(s.result.confidence)}%
                         </p>
                       </div>
-                    </div>
+                      <MessageCircle className="h-4 w-4 shrink-0 text-primary/70" aria-hidden="true" />
+                    </Link>
                   ))}
                 </div>
               )}

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   createWelcomeReply,
   generateAssistantReply,
@@ -6,6 +6,7 @@ import {
   getQuickActions,
   getRotatingSuggestions,
   isAiConfigured,
+  sendAssistantMessage,
   setAiSettings,
 } from "@/lib/agroAssist";
 import type { ScanRecord } from "@/lib/diagnosis";
@@ -79,5 +80,39 @@ describe("agroAssist", () => {
     expect(settings.provider).toBe("ollama");
     expect(settings.model).toBe("llama3.1");
     expect(isAiConfigured(settings)).toBe(true);
+  });
+
+  it("sends Gemini requests with the key in a header and parses the reply", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        candidates: [{ content: { parts: [{ text: "Check the lower leaves first." }] } }],
+      }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    try {
+      const reply = await sendAssistantMessage({
+        input: "What should I inspect?",
+        history: [],
+        context: { language: "en" },
+        settings: {
+          provider: "gemini",
+          baseUrl: "",
+          model: "gemini-3.5-flash",
+          apiKey: "test-key",
+        },
+      });
+
+      expect(reply).toBe("Check the lower leaves first.");
+      expect(fetchMock).toHaveBeenCalledWith(
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent",
+        expect.objectContaining({
+          headers: expect.objectContaining({ "x-goog-api-key": "test-key" }),
+        }),
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import LanguageSwitcher from "@/components/LanguageSwitcher";
 import DiagnosisFlowModal from "@/components/DiagnosisFlowModal";
@@ -13,14 +13,21 @@ import {
   getRotatingSuggestions,
   isAiConfigured,
   sendAssistantMessage,
-  setAiSettings,
-  type AiProvider,
 } from "@/lib/agroAssist";
 import { loadScans } from "@/lib/diagnosis";
 
 const AgroAssist = () => {
   const { t, i18n } = useTranslation();
-  const latestScan = useMemo(() => loadScans()[0] ?? null, []);
+  const location = useLocation();
+  const selectedScanId = new URLSearchParams(location.search).get("scan");
+  const latestScan = useMemo(() => {
+    const scans = loadScans();
+    return (
+      (selectedScanId && scans.find((scan) => scan.id === selectedScanId)) ??
+      scans[0] ??
+      null
+    );
+  }, [selectedScanId]);
   const welcome = useMemo(
     () => createWelcomeReply({ latestScan, language: i18n.language }),
     [i18n.language, latestScan],
@@ -31,7 +38,7 @@ const AgroAssist = () => {
   ]);
   const [input, setInput] = useState("");
   const [isSending, setIsSending] = useState(false);
-  const [settings, setSettings] = useState(getAiSettings());
+  const [settings] = useState(getAiSettings);
   const [suggestions, setSuggestions] = useState(() =>
     getRotatingSuggestions({ latestScan, language: i18n.language }),
   );
@@ -87,23 +94,6 @@ const AgroAssist = () => {
     setMessages([{ id: crypto.randomUUID(), role: "assistant", text: welcome.text }]);
     setSuggestions(getRotatingSuggestions({ latestScan, language: i18n.language }));
   }, [welcome.text]);
-
-  const saveSettings = () => {
-    const normalized = {
-      ...settings,
-      baseUrl: settings.baseUrl.trim(),
-      model: settings.model.trim(),
-      apiKey: settings.apiKey.trim(),
-    };
-
-    setAiSettings(normalized);
-    setSettings(normalized);
-
-    toast({
-      title: t("assistant.settingsSaved"),
-      description: t("assistant.settingsSavedBody"),
-    });
-  };
 
   const sendMessage = async (text: string) => {
     const value = text.trim();
@@ -341,8 +331,6 @@ const AgroAssist = () => {
             ))}
           </div>
 
-          {scanCard}
-
           <div className="rounded-[2rem] bg-surface-container-low p-5">
             <p className="font-headline text-[11px] uppercase tracking-[0.32em] text-primary/70">
               {t("assistant.quickActions")}
@@ -393,6 +381,8 @@ const AgroAssist = () => {
               </Link>
             </div>
           </div>
+
+          <div className="px-6 pt-5">{scanCard}</div>
 
           <div className="space-y-4 px-6 py-6">
             {!modelReady && (
@@ -447,101 +437,6 @@ const AgroAssist = () => {
               </div>
             </form>
 
-            <details className="mt-6">
-              <summary className="cursor-pointer font-headline text-xs uppercase tracking-[0.24em] text-on-surface-variant hover:text-primary">
-                {t("assistant.settingsTitle")}
-              </summary>
-              <div className="mt-4 space-y-3 rounded-[1.5rem] bg-surface-container-low p-4">
-                <div className="grid gap-3 md:grid-cols-2">
-                  <label className="space-y-2 text-sm text-on-surface">
-                    <span className="block font-semibold">{t("assistant.provider")}</span>
-                    <select
-                      value={settings.provider}
-                      onChange={(event) => {
-                        const val = event.target.value as AiProvider;
-                        setSettings((current) => ({
-                          ...current,
-                          provider: val,
-                          baseUrl:
-                            val === "ollama"
-                              ? "http://localhost:11434"
-                              : val === "openai"
-                                ? "https://api.openai.com/v1"
-                                : "",
-                          model:
-                            val === "ollama" ? "llama3.1" : val === "openai" ? "gpt-4o-mini" : "",
-                          apiKey: current.apiKey,
-                        }));
-                      }}
-                      className="w-full rounded-xl border border-outline-variant/40 bg-surface px-3 py-3"
-                    >
-                      <option value="lovable">Lovable AI (Recommended)</option>
-                      <option value="openai">{t("assistant.providerOpenAi")}</option>
-                      <option value="ollama">{t("assistant.providerOllama")}</option>
-                    </select>
-                  </label>
-
-                  <label className="space-y-2 text-sm text-on-surface">
-                    <span className="block font-semibold">{t("assistant.model")}</span>
-                    <input
-                      type="text"
-                      value={settings.model}
-                      onChange={(event) => setSettings((current) => ({ ...current, model: event.target.value }))}
-                      placeholder={
-                        settings.provider === "lovable"
-                          ? "Managed by Lovable AI"
-                          : settings.provider === "ollama"
-                            ? "llama3.1"
-                            : "gpt-4o-mini"
-                      }
-                      className="w-full rounded-xl border border-outline-variant/40 bg-surface px-3 py-3"
-                    />
-                  </label>
-                </div>
-
-                {settings.provider !== "lovable" && (
-                  <label className="space-y-2 text-sm text-on-surface">
-                    <span className="block font-semibold">{t("assistant.baseUrl")}</span>
-                    <input
-                      type="url"
-                      value={settings.baseUrl}
-                      onChange={(event) => setSettings((current) => ({ ...current, baseUrl: event.target.value }))}
-                      placeholder={settings.provider === "ollama" ? "http://localhost:11434" : "https://api.openai.com/v1"}
-                      className="w-full rounded-xl border border-outline-variant/40 bg-surface px-3 py-3"
-                    />
-                  </label>
-                )}
-
-                {settings.provider === "openai" && (
-                  <label className="space-y-2 text-sm text-on-surface">
-                    <span className="block font-semibold">
-                      {t("assistant.apiKey")}
-                    </span>
-                    <input
-                      type="password"
-                      value={settings.apiKey}
-                      onChange={(event) => setSettings((current) => ({ ...current, apiKey: event.target.value }))}
-                      placeholder="sk-..."
-                      className="w-full rounded-xl border border-outline-variant/40 bg-surface px-3 py-3"
-                    />
-                  </label>
-                )}
-
-                <p className="text-xs leading-6 text-on-surface-variant">{t("assistant.settingsHint")}</p>
-                <div className="rounded-xl bg-surface px-3 py-3 text-xs leading-6 text-on-surface-variant">
-                  {t("assistant.settingsExamples")}
-                </div>
-
-                <button
-                  type="button"
-                  onClick={saveSettings}
-                  className="inline-flex items-center gap-2 rounded-full bg-primary px-4 py-3 text-xs font-bold uppercase tracking-[0.24em] text-on-primary"
-                >
-                  <span className="material-symbols-outlined text-base">tune</span>
-                  {t("assistant.saveSettings")}
-                </button>
-              </div>
-            </details>
           </div>
         </section>
       </main>

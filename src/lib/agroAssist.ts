@@ -22,7 +22,7 @@ export interface AssistantMessage {
   text: string;
 }
 
-export type AiProvider = "lovable" | "openai" | "ollama";
+export type AiProvider = "lovable" | "openai" | "ollama" | "gemini";
 
 export interface AgroAssistSettings {
   provider: AiProvider;
@@ -73,7 +73,13 @@ function trimTrailingSlash(value: string) {
 function envSettings(): AgroAssistSettings {
   const provider = ((import.meta.env.VITE_AI_PROVIDER as string | undefined) ?? "lovable").toLowerCase();
   const normalized: AiProvider =
-    provider === "ollama" ? "ollama" : provider === "openai" ? "openai" : "lovable";
+    provider === "ollama"
+      ? "ollama"
+      : provider === "openai"
+        ? "openai"
+        : provider === "gemini"
+          ? "gemini"
+          : "lovable";
 
   return {
     provider: normalized,
@@ -84,8 +90,15 @@ function envSettings(): AgroAssistSettings {
         : normalized === "openai"
           ? "https://api.openai.com/v1"
           : ""),
-    model: (import.meta.env.VITE_AI_MODEL as string | undefined) ?? "",
-    apiKey: (import.meta.env.VITE_AI_API_KEY as string | undefined) ?? "",
+    model:
+      (import.meta.env.VITE_AI_MODEL as string | undefined) ??
+      (normalized === "gemini" ? "gemini-3.5-flash" : ""),
+    apiKey:
+      (normalized === "gemini"
+        ? (import.meta.env.VITE_GEMINI_API_KEY as string | undefined)
+        : undefined) ??
+      (import.meta.env.VITE_AI_API_KEY as string | undefined) ??
+      "",
   };
 }
 
@@ -116,6 +129,8 @@ export function getAiSettings(): AgroAssistSettings {
         ? "ollama"
         : parsed.provider === "openai"
           ? "openai"
+          : parsed.provider === "gemini"
+            ? "gemini"
           : parsed.provider === "lovable"
             ? "lovable"
             : defaults.provider;
@@ -134,13 +149,14 @@ export function getAiSettings(): AgroAssistSettings {
 
 export function setAiSettings(settings: AgroAssistSettings) {
   window.localStorage.setItem(AI_SETTINGS_KEY, JSON.stringify(settings));
+  window.localStorage.setItem(AI_SETTINGS_MIGRATION_KEY, "1");
 }
 
 export function isAiConfigured(settings: AgroAssistSettings) {
   // Lovable AI Gateway is always available via the edge function (no user setup needed).
   if (settings.provider === "lovable") return true;
 
-  const hasBaseUrl = settings.baseUrl.trim().length > 0;
+  const hasBaseUrl = settings.provider === "gemini" || settings.baseUrl.trim().length > 0;
   const hasModel = settings.model.trim().length > 0;
   const hasKey = settings.provider === "ollama" || settings.apiKey.trim().length > 0;
 
@@ -236,6 +252,43 @@ async function callOllamaApi(
   return content;
 }
 
+async function callGeminiApi(
+  messages: Array<{ role: "system" | "assistant" | "user"; content: string }>,
+  settings: AgroAssistSettings,
+) {
+  const [systemMessage, ...conversation] = messages;
+  const response = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(settings.model)}:generateContent`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-goog-api-key": settings.apiKey,
+      },
+      body: JSON.stringify({
+        systemInstruction: {
+          parts: [{ text: systemMessage.content }],
+        },
+        contents: conversation.map((message) => ({
+          role: message.role === "assistant" ? "model" : "user",
+          parts: [{ text: message.content }],
+        })),
+        generationConfig: { temperature: 0.4 },
+      }),
+    },
+  );
+
+  if (!response.ok) {
+    throw new Error(`API_ERROR_${response.status}`);
+  }
+
+  const data = await response.json();
+  const content = normalizeAssistantContent(data?.candidates?.[0]?.content?.parts);
+
+  if (!content) throw new Error("EMPTY_RESPONSE");
+  return content;
+}
+
 export async function sendAssistantMessage({
   input,
   history,
@@ -281,6 +334,10 @@ export async function sendAssistantMessage({
 
   if (settings.provider === "ollama") {
     return callOllamaApi(messages, settings);
+  }
+
+  if (settings.provider === "gemini") {
+    return callGeminiApi(messages, settings);
   }
 
   return callOpenAiCompatibleApi(messages, settings);
